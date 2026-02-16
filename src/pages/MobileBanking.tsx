@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy, Timestamp, getDoc, setDoc } from "firebase/firestore";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Plus, Smartphone, Download, RefreshCw, ChevronDown, Settings, Edit3, Trash2, X, Save, CheckCircle } from "lucide-react";
+import jsPDF from "jspdf";
 
 interface BankingLog {
   id: string;
@@ -176,25 +177,70 @@ const MobileBanking: React.FC = () => {
 
   const downloadReport = () => {
     const now = new Date();
-    let content = `জিসান ট্রেডার্স - মোবাইল ব্যাংকিং রিপোর্ট\nতারিখ: ${now.toLocaleDateString("bn-BD")}\n${"=".repeat(40)}\n\n`;
-    content += `বর্তমান ব্যালেন্স: ৳${currentBalance.toLocaleString("bn-BD")}\n`;
-    content += `আজ ক্যাশ ইন: ৳${todayCashIn.toLocaleString("bn-BD")}\n`;
-    content += `আজ ক্যাশ আউট: ৳${todayCashOut.toLocaleString("bn-BD")}\n`;
-    content += `আজ রিচার্জ: ৳${todayRecharge.toLocaleString("bn-BD")}\n`;
-    content += `আজ কমিশন: ৳${todayCommission.toLocaleString("bn-BD")}\n\n`;
-    content += `লেনদেন ইতিহাস:\n${"-".repeat(40)}\n`;
-    logs.forEach((l) => {
+    
+    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const margin = 15;
+    let y = 20;
+
+    // Header
+    pdf.setFontSize(16); pdf.setTextColor(30, 58, 138);
+    pdf.setFont("helvetica", "bold");
+    pdf.text("Zisan Traders - Mobile Banking Report", margin, y);
+    y += 8;
+    pdf.setFontSize(10); pdf.setTextColor(100, 100, 100);
+    pdf.setFont("helvetica", "normal");
+    pdf.text("Date: " + now.toLocaleDateString("en-GB"), margin, y);
+    y += 12;
+
+    // Summary
+    pdf.setFillColor(240, 248, 255);
+    pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 40, 3, 3, "F");
+    pdf.setFontSize(10); pdf.setTextColor(40, 40, 40);
+    pdf.text("Current Balance: Tk " + currentBalance.toLocaleString(), margin + 5, y + 4);
+    pdf.text("Today Cash In: Tk " + todayCashIn.toLocaleString(), margin + 5, y + 12);
+    pdf.text("Today Cash Out: Tk " + todayCashOut.toLocaleString(), margin + 5, y + 20);
+    pdf.text("Today Recharge: Tk " + todayRecharge.toLocaleString(), margin + 5, y + 28);
+    pdf.text("Today Commission: Tk " + todayCommission.toLocaleString(), margin + 5, y + 36);
+    y += 48;
+
+    // Table header
+    pdf.setFillColor(30, 58, 138);
+    pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 9, 2, 2, "F");
+    pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
+    pdf.text("Date", margin + 3, y + 3);
+    pdf.text("Operator", margin + 30, y + 3);
+    pdf.text("Type", margin + 65, y + 3);
+    pdf.text("Amount", margin + 95, y + 3);
+    pdf.text("Commission", margin + 130, y + 3);
+    pdf.text("Note", margin + 160, y + 3);
+    y += 10;
+
+    const opNames: Record<string, string> = { bkash: "Bkash", nagad: "Nagad", rocket: "Rocket", dbbl: "Dutch Bangla", upay: "Upay", tap: "Tap" };
+    const typeNames: Record<string, string> = { cash_in: "Cash In", cash_out: "Cash Out", recharge: "Recharge" };
+
+    logs.forEach((l, i) => {
+      if (y > 270) { pdf.addPage(); y = 20; }
+      const bgColor = i % 2 === 0 ? [255, 253, 245] : [245, 248, 255];
+      pdf.setFillColor(bgColor[0], bgColor[1], bgColor[2]);
+      pdf.rect(margin, y - 4, pageWidth - margin * 2, 8, "F");
+      pdf.setFont("helvetica", "normal"); pdf.setFontSize(8); pdf.setTextColor(40, 40, 40);
+
       const date = l.created_at?.toDate?.();
-      const typeLabel = l.type === "cash_in" ? "ক্যাশ ইন" : l.type === "cash_out" ? "ক্যাশ আউট" : "রিচার্জ";
-      content += `${date ? date.toLocaleDateString("bn-BD") : ""} | ${l.operator} | ${typeLabel} | ৳${l.amount.toLocaleString("bn-BD")} | কমিশন: ৳${(l.commission || 0).toLocaleString("bn-BD")}${l.notes ? ` | ${l.notes}` : ""}\n`;
+      pdf.text(date ? date.toLocaleDateString("en-GB") : "", margin + 3, y + 1);
+      pdf.text(opNames[l.operator] || l.operator, margin + 30, y + 1);
+      pdf.text(typeNames[l.type] || l.type, margin + 65, y + 1);
+      pdf.text("Tk " + l.amount.toLocaleString(), margin + 95, y + 1);
+      pdf.text("Tk " + (l.commission || 0).toLocaleString(), margin + 130, y + 1);
+      pdf.text(String(l.notes || "").substring(0, 15), margin + 160, y + 1);
+      y += 8;
     });
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `mobile-banking-report-${now.toISOString().slice(0, 10)}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+
+    // Footer
+    pdf.setFontSize(7); pdf.setTextColor(150, 150, 150);
+    pdf.text("Generated: " + now.toLocaleString("en-GB"), margin, pdf.internal.pageSize.getHeight() - 8);
+
+    pdf.save(`mobile-banking-report-${now.toISOString().slice(0, 10)}.pdf`);
   };
 
   const typeLabel = (t: string) => t === "cash_in" ? "ক্যাশ ইন" : t === "cash_out" ? "ক্যাশ আউট" : "রিচার্জ";
@@ -218,18 +264,21 @@ const MobileBanking: React.FC = () => {
                 {(["cash_in", "cash_out", "recharge"] as const).map((type) => (
                   <div key={type}>
                     <label className="text-xs text-muted-foreground block mb-1">
-                      {type === "cash_in" ? "ক্যাশ ইন %" : type === "cash_out" ? "ক্যাশ আউট %" : "রিচার্জ %"}
+                      {type === "cash_in" ? "ক্যাশ ইন" : type === "cash_out" ? "ক্যাশ আউট" : "রিচার্জ"}
                     </label>
-                    <input type="number" step="0.001"
-                      value={((editRates[op.value]?.[type] || 0) * 100).toFixed(2)}
-                      onChange={(e) => {
-                        const val = Number(e.target.value) / 100;
-                        setEditRates({
-                          ...editRates,
-                          [op.value]: { ...editRates[op.value], [type]: val }
-                        });
-                      }}
-                      className="w-full h-10 px-2 rounded-lg border border-input bg-background text-sm text-foreground text-center focus:outline-none focus:ring-2 focus:ring-ring" />
+                    <div className="relative">
+                      <input type="number" step="0.1"
+                        value={((editRates[op.value]?.[type] || 0) * 1000).toFixed(1)}
+                        onChange={(e) => {
+                          const val = Number(e.target.value) / 1000;
+                          setEditRates({
+                            ...editRates,
+                            [op.value]: { ...editRates[op.value], [type]: val }
+                          });
+                        }}
+                        className="w-full h-10 px-2 rounded-lg border border-input bg-background text-sm text-foreground text-center focus:outline-none focus:ring-2 focus:ring-ring" />
+                    </div>
+                    <p className="text-[10px] text-muted-foreground text-center mt-0.5">৳/হাজারে</p>
                   </div>
                 ))}
               </div>
