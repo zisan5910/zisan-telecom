@@ -6,7 +6,7 @@ import {
 } from "firebase/firestore";
 import { TrendingUp, Package, Users, Download, Calendar, ChevronDown, CalendarDays, Coins, BarChart3, Smartphone, Wallet, DollarSign, CreditCard } from "lucide-react";
 import jsPDF from "jspdf";
-import { loadBengaliFont, setBengaliFont, setEnglishFont, setEnglishBoldFont } from "@/lib/pdfFontLoader";
+
 
 const PAGE_SIZE = 10;
 const CLEANUP_DAYS = 40;
@@ -155,11 +155,25 @@ const Reports: React.FC = () => {
   const dailyTotalIncome = dailyProfit + dailyMBComm;
   const monthlyTotalIncome = monthlyProfit + monthlyMBComm;
 
+  // Bengali to English mapping for common terms
+  const bnToEn = (text: string): string => {
+    if (!text) return "";
+    // Replace Bengali digits
+    let result = text.replace(/[০-৯]/g, (d) => "0123456789"["০১২৩৪৫৬৭৮৯".indexOf(d)]);
+    // Common Bengali terms
+    const map: Record<string, string> = {
+      "ক্যাশ বিক্রয়": "Cash Sale", "ক্যাশ": "Cash", "নগদ": "Cash",
+      "পিস": "pcs", "ব্যাগ": "bag", "কেজি": "kg", "লিটার": "ltr",
+      "ফুট": "ft", "মিটার": "m", "সেট": "set", "গজ": "yd",
+    };
+    Object.entries(map).forEach(([bn, en]) => { result = result.split(bn).join(en); });
+    return result;
+  };
+
   const generatePDF = async (type: string) => {
     setPdfLoading(true);
     try {
       const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      await loadBengaliFont(pdf);
 
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
@@ -190,43 +204,40 @@ const Reports: React.FC = () => {
       const selDateObj = new Date(selectedDate);
 
       y = 25;
-      // Title in Bengali
-      setBengaliFont(pdf);
+      pdf.setFont("helvetica", "bold");
       pdf.setFontSize(16);
       pdf.setTextColor(30, 58, 138);
-      pdf.text("জিসান ট্রেডার্স - রিপোর্ট", margin, y);
+      pdf.text("Zisan Traders - Report", margin, y);
       y += lineHeight;
-      setEnglishFont(pdf);
+      pdf.setFont("helvetica", "normal");
       pdf.setFontSize(10);
       pdf.setTextColor(100, 100, 100);
       pdf.text("Date: " + selDateObj.toLocaleDateString("en-GB"), margin, y);
       y += lineHeight * 1.5;
 
       if (type === "daily") {
-        setBengaliFont(pdf);
+        pdf.setFont("helvetica", "bold");
         pdf.setFontSize(13); pdf.setTextColor(30, 58, 138);
-        pdf.text("দৈনিক বিক্রয় রিপোর্ট", margin, y);
+        pdf.text("Daily Sales Report", margin, y);
         y += lineHeight * 1.2;
 
-        // Summary box
         pdf.setFillColor(240, 248, 255);
         pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 56, 3, 3, "F");
 
         pdf.setFontSize(10); pdf.setTextColor(40, 40, 40);
-        setBengaliFont(pdf);
-        pdf.text("মোট বিক্রয়: ৳" + dailySales.toLocaleString(), margin + 5, y + 4);
-        pdf.text("বিক্রয় লাভ: ৳" + dailyProfit.toLocaleString(), margin + 5, y + 12);
-        pdf.text("মোবাইল ব্যাংকিং কমিশন: ৳" + dailyMBComm.toLocaleString(), margin + 5, y + 20);
-        pdf.text("মোবাইল ব্যাংকিং ব্যালেন্স: ৳" + mbCurrentBalance.toLocaleString(), margin + 5, y + 28);
-        pdf.text("মোট বকেয়া: ৳" + dailyDue.toLocaleString(), margin + 5, y + 36);
-        pdf.text("মোট আয় (বিক্রয় + কমিশন): ৳" + dailyTotalIncome.toLocaleString(), margin + 5, y + 44);
+        pdf.setFont("helvetica", "normal");
+        pdf.text("Total Sales: Tk " + dailySales.toLocaleString(), margin + 5, y + 4);
+        pdf.text("Sales Profit: Tk " + dailyProfit.toLocaleString(), margin + 5, y + 12);
+        pdf.text("Mobile Banking Commission: Tk " + dailyMBComm.toLocaleString(), margin + 5, y + 20);
+        pdf.text("Mobile Banking Balance: Tk " + mbCurrentBalance.toLocaleString(), margin + 5, y + 28);
+        pdf.text("Total Due: Tk " + dailyDue.toLocaleString(), margin + 5, y + 36);
+        pdf.text("Total Income (Sales + Commission): Tk " + dailyTotalIncome.toLocaleString(), margin + 5, y + 44);
         y += 62;
 
-        // Sales table
         checkPageBreak(15);
         pdf.setFillColor(30, 58, 138);
         pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 9, 2, 2, "F");
-        pdf.setTextColor(255, 255, 255); setEnglishBoldFont(pdf); pdf.setFontSize(9);
+        pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
         pdf.text("SL", margin + 3, y + 3);
         pdf.text("Customer", margin + 15, y + 3);
         pdf.text("Amount", margin + 80, y + 3);
@@ -241,26 +252,20 @@ const Reports: React.FC = () => {
           pdf.rect(margin, y - 4, pageWidth - margin * 2, lineHeight, "F");
           pdf.setFontSize(9);
 
-          setEnglishFont(pdf);
+          pdf.setFont("helvetica", "normal");
           pdf.setTextColor(40, 40, 40);
           pdf.text(String(i + 1), margin + 3, y + 1);
-
-          // Customer name - try Bengali font
-          setBengaliFont(pdf);
-          pdf.text(String(s.customer_name || "Cash").substring(0, 25), margin + 15, y + 1);
-
-          setEnglishFont(pdf);
+          pdf.text(bnToEn(String(s.customer_name || "Cash")).substring(0, 25), margin + 15, y + 1);
           pdf.text("Tk " + (s.total_amount || 0).toLocaleString(), margin + 80, y + 1);
           pdf.text("Tk " + (s.profit || 0).toLocaleString(), margin + 110, y + 1);
           pdf.text(s.due_amount > 0 ? "Tk " + s.due_amount.toLocaleString() : "-", margin + 140, y + 1);
           y += lineHeight;
         });
 
-        // Mobile Banking Sub-Table
         if (mbLogsForDay.length > 0) {
           y += lineHeight;
           checkPageBreak(30);
-          setEnglishBoldFont(pdf);
+          pdf.setFont("helvetica", "bold");
           pdf.setFontSize(12); pdf.setTextColor(16, 185, 129);
           pdf.text("Mobile Banking Transactions", margin, y);
           y += lineHeight * 1.2;
@@ -277,7 +282,7 @@ const Reports: React.FC = () => {
 
           pdf.setFillColor(16, 185, 129);
           pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 9, 2, 2, "F");
-          pdf.setTextColor(255, 255, 255); setEnglishBoldFont(pdf); pdf.setFontSize(9);
+          pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
           pdf.text("Operator", margin + 3, y + 3);
           pdf.text("Cash In", margin + 40, y + 3);
           pdf.text("Cash Out", margin + 75, y + 3);
@@ -291,7 +296,7 @@ const Reports: React.FC = () => {
             const bgColor = i % 2 === 0 ? [245, 255, 250] : [255, 253, 245];
             pdf.setFillColor(bgColor[0], bgColor[1], bgColor[2]);
             pdf.rect(margin, y - 4, pageWidth - margin * 2, lineHeight, "F");
-            setEnglishFont(pdf);
+            pdf.setFont("helvetica", "normal");
             pdf.setFontSize(9); pdf.setTextColor(40, 40, 40);
             pdf.text(opNames[op] || op, margin + 3, y + 1);
             pdf.text("Tk " + data.cashIn.toLocaleString(), margin + 40, y + 1);
@@ -303,33 +308,33 @@ const Reports: React.FC = () => {
         }
 
       } else if (type === "monthly") {
-        setBengaliFont(pdf);
+        pdf.setFont("helvetica", "bold");
         pdf.setFontSize(13); pdf.setTextColor(30, 58, 138);
-        pdf.text("মাসিক বিক্রয় রিপোর্ট", margin, y);
+        pdf.text("Monthly Sales Report", margin, y);
         y += lineHeight * 1.5;
 
         pdf.setFillColor(240, 245, 255);
         pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 56, 3, 3, "F");
         pdf.setFontSize(10); pdf.setTextColor(40, 40, 40);
-        setBengaliFont(pdf);
-        pdf.text("মোট বিক্রয়: ৳" + monthlySales.toLocaleString(), margin + 5, y + 4);
-        pdf.text("বিক্রয় লাভ: ৳" + monthlyProfit.toLocaleString(), margin + 5, y + 12);
-        pdf.text("মোবাইল ব্যাংকিং কমিশন: ৳" + monthlyMBComm.toLocaleString(), margin + 5, y + 20);
-        pdf.text("মোবাইল ব্যাংকিং ব্যালেন্স: ৳" + mbCurrentBalance.toLocaleString(), margin + 5, y + 28);
-        pdf.text("মোট বকেয়া: ৳" + monthlyDue.toLocaleString(), margin + 5, y + 36);
-        pdf.text("মোট আয় (বিক্রয় + কমিশন): ৳" + monthlyTotalIncome.toLocaleString(), margin + 5, y + 44);
+        pdf.setFont("helvetica", "normal");
+        pdf.text("Total Sales: Tk " + monthlySales.toLocaleString(), margin + 5, y + 4);
+        pdf.text("Sales Profit: Tk " + monthlyProfit.toLocaleString(), margin + 5, y + 12);
+        pdf.text("Mobile Banking Commission: Tk " + monthlyMBComm.toLocaleString(), margin + 5, y + 20);
+        pdf.text("Mobile Banking Balance: Tk " + mbCurrentBalance.toLocaleString(), margin + 5, y + 28);
+        pdf.text("Total Due: Tk " + monthlyDue.toLocaleString(), margin + 5, y + 36);
+        pdf.text("Total Income (Sales + Commission): Tk " + monthlyTotalIncome.toLocaleString(), margin + 5, y + 44);
         y += 62;
 
       } else if (type === "stock") {
-        setBengaliFont(pdf);
+        pdf.setFont("helvetica", "bold");
         pdf.setFontSize(13); pdf.setTextColor(120, 80, 30);
-        pdf.text("স্টক রিপোর্ট", margin, y);
+        pdf.text("Stock Report", margin, y);
         y += lineHeight * 1.2;
 
         checkPageBreak(15);
         pdf.setFillColor(80, 120, 60);
         pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 9, 2, 2, "F");
-        pdf.setTextColor(255, 255, 255); setEnglishBoldFont(pdf); pdf.setFontSize(9);
+        pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
         pdf.text("SL", margin + 3, y + 3);
         pdf.text("Product", margin + 15, y + 3);
         pdf.text("Stock", margin + 100, y + 3);
@@ -345,24 +350,20 @@ const Reports: React.FC = () => {
           pdf.rect(margin, y - 4, pageWidth - margin * 2, lineHeight, "F");
           pdf.setFontSize(9); pdf.setTextColor(40, 40, 40);
 
-          setEnglishFont(pdf);
+          pdf.setFont("helvetica", "normal");
           pdf.text(String(i + 1), margin + 3, y + 1);
-
-          setBengaliFont(pdf);
-          pdf.text(String(p.product_name || ""), margin + 15, y + 1);
-
-          setEnglishFont(pdf);
+          pdf.text(bnToEn(String(p.product_name || "")).substring(0, 35), margin + 15, y + 1);
           pdf.text(String(p.currentStock), margin + 100, y + 1);
-          pdf.text(String(p.unit || ""), margin + 125, y + 1);
+          pdf.text(bnToEn(String(p.unit || "")), margin + 125, y + 1);
           pdf.setTextColor(isLow ? 200 : 30, isLow ? 50 : 130, isLow ? 50 : 50);
           pdf.text(isLow ? "LOW" : "OK", margin + 145, y + 1);
           y += lineHeight;
         });
 
       } else if (type === "due") {
-        setBengaliFont(pdf);
+        pdf.setFont("helvetica", "bold");
         pdf.setFontSize(13); pdf.setTextColor(160, 50, 50);
-        pdf.text("বকেয়া রিপোর্ট", margin, y);
+        pdf.text("Due Report", margin, y);
         y += lineHeight * 1.2;
 
         const totalD = dueCustomers.reduce((s, c) => s + c.total_due, 0);
@@ -370,14 +371,14 @@ const Reports: React.FC = () => {
         pdf.setFillColor(255, 240, 240);
         pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 14, 3, 3, "F");
         pdf.setTextColor(40, 40, 40);
-        setBengaliFont(pdf);
-        pdf.text("মোট বকেয়া: ৳" + totalD.toLocaleString(), margin + 5, y + 6);
+        pdf.setFont("helvetica", "normal");
+        pdf.text("Total Due: Tk " + totalD.toLocaleString(), margin + 5, y + 6);
         y += 20;
 
         checkPageBreak(15);
         pdf.setFillColor(160, 60, 60);
         pdf.roundedRect(margin, y - 3, pageWidth - margin * 2, 9, 2, 2, "F");
-        pdf.setTextColor(255, 255, 255); setEnglishBoldFont(pdf); pdf.setFontSize(9);
+        pdf.setTextColor(255, 255, 255); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
         pdf.text("SL", margin + 3, y + 3);
         pdf.text("Customer", margin + 15, y + 3);
         pdf.text("Phone", margin + 85, y + 3);
@@ -391,13 +392,9 @@ const Reports: React.FC = () => {
           pdf.rect(margin, y - 4, pageWidth - margin * 2, lineHeight, "F");
           pdf.setFontSize(9); pdf.setTextColor(40, 40, 40);
 
-          setEnglishFont(pdf);
+          pdf.setFont("helvetica", "normal");
           pdf.text(String(i + 1), margin + 3, y + 1);
-
-          setBengaliFont(pdf);
-          pdf.text(String(c.name || ""), margin + 15, y + 1);
-
-          setEnglishFont(pdf);
+          pdf.text(bnToEn(String(c.name || "")).substring(0, 30), margin + 15, y + 1);
           pdf.text(String(c.phone || "N/A"), margin + 85, y + 1);
           pdf.setTextColor(180, 40, 40);
           pdf.text("Tk " + c.total_due.toLocaleString(), margin + 130, y + 1);
@@ -406,7 +403,7 @@ const Reports: React.FC = () => {
       }
 
       const footerY = pageHeight - 8;
-      setEnglishFont(pdf);
+      pdf.setFont("helvetica", "normal");
       pdf.setFontSize(7); pdf.setTextColor(150, 150, 150);
       pdf.text("Generated: " + new Date().toLocaleString("en-GB"), margin, footerY);
       pdf.text("Zisan Traders - Inventory Management", pageWidth - margin - 55, footerY);
@@ -471,7 +468,13 @@ const Reports: React.FC = () => {
 
       <div className="p-4">
         {loading ? (
-          <div className="text-center py-10 text-muted-foreground text-base">লোড হচ্ছে...</div>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              {Array(6).fill(0).map((_, i) => (
+                <div key={i} className="bg-card rounded-xl p-4 border border-border animate-pulse h-20" />
+              ))}
+            </div>
+          </div>
         ) : tab === "daily" ? (
           <div className="space-y-3">
             {/* Daily summary grid - 6 cards */}

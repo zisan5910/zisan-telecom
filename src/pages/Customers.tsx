@@ -216,7 +216,14 @@ const Customers: React.FC = () => {
       </div>
       <div className="p-4 space-y-3">
         {loading ? (
-          <div className="text-center py-10 text-muted-foreground text-base">লোড হচ্ছে...</div>
+          <div className="space-y-3">
+            {Array(5).fill(0).map((_, i) => (
+              <div key={i} className="bg-card rounded-xl p-4 border border-border animate-pulse">
+                <div className="h-4 w-32 bg-muted rounded mb-2" />
+                <div className="h-3 w-24 bg-muted rounded" />
+              </div>
+            ))}
+          </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-10">
             <UsersIcon className="w-16 h-16 text-muted-foreground/30 mx-auto mb-3" />

@@ -6,8 +6,9 @@ import { collection, query, where, getDocs, orderBy, Timestamp } from "firebase/
 import {
   Package, Users, AlertTriangle, TrendingUp,
   Plus, LogOut, Smartphone, ArrowRight, BarChart3, AlertCircle,
-  Store, Boxes, DollarSign, Wallet, CreditCard, Zap, Coins
+  Boxes, DollarSign, Wallet, CreditCard, Zap, Coins, Phone, UserPlus, ShoppingCart
 } from "lucide-react";
+import { DashboardSkeleton } from "@/components/SkeletonLoader";
 
 const Dashboard: React.FC = () => {
   const { logout } = useAuth();
@@ -33,8 +34,15 @@ const Dashboard: React.FC = () => {
       today.setHours(0, 0, 0, 0);
       const todayTs = Timestamp.fromDate(today);
 
-      const salesQ = query(collection(db, "sales"), where("created_at", ">=", todayTs), orderBy("created_at", "desc"));
-      const salesSnap = await getDocs(salesQ);
+      // Run all queries in parallel
+      const [salesSnap, mbSnap, mbAllSnap, custSnap, prodSnap] = await Promise.all([
+        getDocs(query(collection(db, "sales"), where("created_at", ">=", todayTs), orderBy("created_at", "desc"))),
+        getDocs(query(collection(db, "mobile_banking_logs"), where("created_at", ">=", todayTs))),
+        getDocs(query(collection(db, "mobile_banking_logs"), orderBy("created_at", "desc"))),
+        getDocs(collection(db, "customers")),
+        getDocs(collection(db, "products")),
+      ]);
+
       let salesTotal = 0, profitTotal = 0;
       salesSnap.forEach((doc) => {
         const d = doc.data();
@@ -45,21 +53,15 @@ const Dashboard: React.FC = () => {
       setTodayCount(salesSnap.size);
       setTodayProfit(profitTotal);
 
-      const mbQ = query(collection(db, "mobile_banking_logs"), where("created_at", ">=", todayTs));
-      const mbSnap = await getDocs(mbQ);
       let mbComm = 0;
       mbSnap.forEach((doc) => { mbComm += doc.data().commission || 0; });
       setMbTodayCommission(mbComm);
       setTodayTotalIncome(profitTotal + mbComm);
 
-      // MB current balance
-      const mbAllQ = query(collection(db, "mobile_banking_logs"), orderBy("created_at", "desc"));
-      const mbAllSnap = await getDocs(mbAllQ);
       if (!mbAllSnap.empty) {
         setMbCurrentBalance(mbAllSnap.docs[0].data().balance_after || 0);
       }
 
-      const custSnap = await getDocs(collection(db, "customers"));
       let dues = 0;
       const dueList: any[] = [];
       custSnap.forEach((doc) => {
@@ -72,7 +74,6 @@ const Dashboard: React.FC = () => {
       dueList.sort((a, b) => b.total_due - a.total_due);
       setDueCustomers(dueList);
 
-      const prodSnap = await getDocs(collection(db, "products"));
       const lowStock: any[] = [];
       prodSnap.forEach((doc) => {
         const d = doc.data();
@@ -84,13 +85,7 @@ const Dashboard: React.FC = () => {
     finally { setLoading(false); }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <div className="w-10 h-10 border-3 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  if (loading) return <DashboardSkeleton />;
 
   return (
     <div className="animate-fade-in pb-4">
@@ -98,8 +93,8 @@ const Dashboard: React.FC = () => {
       <div className="bg-primary px-5 pt-6 pb-12 rounded-b-[2rem]">
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-primary-foreground/15 flex items-center justify-center">
-              <Store className="w-6 h-6 text-primary-foreground" />
+            <div className="w-11 h-11 rounded-xl overflow-hidden border border-primary-foreground/20">
+              <img src="/owner.jpg" alt="Owner" className="w-full h-full object-cover" />
             </div>
             <div>
               <h1 className="text-xl font-bold text-primary-foreground">জিসান ট্রেডার্স</h1>
@@ -134,26 +129,20 @@ const Dashboard: React.FC = () => {
         </div>
 
         {/* Quick Actions */}
-        <div className="bg-card rounded-2xl p-5 shadow-md border border-border">
-          <h3 className="text-base font-bold text-foreground mb-4 flex items-center gap-2">
-            <Zap className="w-5 h-5 text-warning" /> দ্রুত অ্যাকশন
-          </h3>
-          <div className="grid grid-cols-4 gap-3">
-            {[
-              { icon: Plus, label: "নতুন বিক্রয়", path: "/sales/new", bg: "bg-primary" },
-              { icon: Package, label: "পণ্য যোগ", path: "/products/add", bg: "bg-info" },
-              { icon: Users, label: "কাস্টমার", path: "/customers", bg: "bg-secondary" },
-              { icon: Smartphone, label: "মোবাইল ব্যাংকিং", path: "/mobile-banking", bg: "bg-success" },
-            ].map((a) => (
-              <button key={a.path} onClick={() => navigate(a.path)}
-                className="flex flex-col items-center gap-2 active:scale-90 transition-transform">
-                <div className={`w-14 h-14 rounded-2xl ${a.bg} flex items-center justify-center shadow-lg`}>
-                  <a.icon className="w-6 h-6 text-primary-foreground" />
-                </div>
-                <span className="text-xs text-foreground font-semibold text-center leading-tight">{a.label}</span>
-              </button>
-            ))}
-          </div>
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { icon: ShoppingCart, label: "নতুন বিক্রয়", path: "/sales/new", color: "text-primary", bg: "bg-primary/10" },
+            { icon: Package, label: "পণ্য যোগ", path: "/products/add", color: "text-info", bg: "bg-info/10" },
+            { icon: UserPlus, label: "কাস্টমার যোগ", path: "/customers", color: "text-secondary", bg: "bg-secondary/10" },
+          ].map((a) => (
+            <button key={a.path} onClick={() => navigate(a.path)}
+              className="bg-card rounded-2xl p-4 border border-border shadow-sm flex flex-col items-center gap-2 active:scale-95 transition-transform">
+              <div className={`w-12 h-12 rounded-xl ${a.bg} flex items-center justify-center`}>
+                <a.icon className={`w-6 h-6 ${a.color}`} />
+              </div>
+              <span className="text-xs text-foreground font-semibold text-center leading-tight">{a.label}</span>
+            </button>
+          ))}
         </div>
 
         {/* Low Stock Alert */}
@@ -195,13 +184,20 @@ const Dashboard: React.FC = () => {
             <div className="space-y-2">
               {dueCustomers.slice(0, 5).map((c) => (
                 <div key={c.id} className="flex items-center justify-between py-2.5 border-b border-border last:border-0">
-                  <div>
+                  <div className="flex-1 min-w-0">
                     <span className="text-base font-medium text-foreground">{c.name}</span>
                     {c.phone && <p className="text-xs text-muted-foreground">{c.phone}</p>}
                   </div>
-                  <span className="text-sm font-bold text-destructive bg-destructive/10 px-3 py-1 rounded-full">
-                    ৳{c.total_due.toLocaleString("bn-BD")}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {c.phone && (
+                      <a href={`tel:${c.phone}`} className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center active:scale-90 transition-transform">
+                        <Phone className="w-4 h-4 text-primary" />
+                      </a>
+                    )}
+                    <span className="text-sm font-bold text-destructive bg-destructive/10 px-3 py-1 rounded-full">
+                      ৳{c.total_due.toLocaleString("bn-BD")}
+                    </span>
+                  </div>
                 </div>
               ))}
               {dueCustomers.length > 5 && (
